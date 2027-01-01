@@ -1,0 +1,111 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background-color: #09090b;
+  color: #F3F3EF;
+  overflow-x: hidden;
+}
+
+/* Smooth 60fps SVG signal flow along blast-radius edges */
+@keyframes dashFlow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.edge-dash-flow {
+  animation: dashFlow 0.85s linear infinite;
+}
+
+@keyframes skeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(110deg, #121216 25%, #1C1C24 50%, #121216 75%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.8s ease-in-out infinite;
+}
+
+@keyframes scanlineSweep {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(260px);
+    opacity: 0;
+  }
+}
+
+.blueprint-scanline {
+  transform: translateY(-100%);
+  opacity: 0;
+}
+
+.group:hover .blueprint-scanline {
+  animation: scanlineSweep 650ms ease-out 1;
+}
+
+/* React Flow flat industrial overrides */
+.react-flow__node {
+  transition: opacity 150ms ease-out;
+}
+
+.react-flow__edge-path {
+  transition: opacity 150ms ease-out, stroke 150ms ease-out;
+}
+
+.react-flow__controls {
+  display: none !important;
+}
+
+.react-flow__minimap {
+  background: #0D0F14 !important;
+  border: 1px solid #1E2330 !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+}
+
+.react-flow__attribution {
+  display: none !important;
+}
+
+/* Custom thin scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0A0A0C;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #27272E;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3B82F6;
+}
