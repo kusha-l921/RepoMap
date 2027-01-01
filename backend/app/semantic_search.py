@@ -36,17 +36,15 @@ def _get_bge_model() -> object | None:
         if _MODEL_LOAD_ATTEMPTED:
             return None
         try:
-            from sentence_transformers import SentenceTransformer
+            from fastembed import TextEmbedding
 
             # Try local cache first so offline/cached runs never block or fail.
             try:
-                model = SentenceTransformer(
-                    EMBEDDING_MODEL,
-                    device="cpu",
+                _CACHED_MODEL = TextEmbedding(
+                    model_name=EMBEDDING_MODEL,
+                    threads=1,
                     local_files_only=True,
                 )
-                model.max_seq_length = 96
-                _CACHED_MODEL = model
                 return _CACHED_MODEL
             except Exception as local_exc:
                 logger.info("Local BGE cache miss (%s); attempting online load.", local_exc)
@@ -54,13 +52,11 @@ def _get_bge_model() -> object | None:
             # Retry with local_files_only=False (temporarily clearing HF_HUB_OFFLINE if set).
             prev_offline = os.environ.pop("HF_HUB_OFFLINE", None)
             try:
-                model = SentenceTransformer(
-                    EMBEDDING_MODEL,
-                    device="cpu",
+                _CACHED_MODEL = TextEmbedding(
+                    model_name=EMBEDDING_MODEL,
+                    threads=1,
                     local_files_only=False,
                 )
-                model.max_seq_length = 96
-                _CACHED_MODEL = model
                 return _CACHED_MODEL
             except Exception as remote_exc:
                 logger.warning(
@@ -73,10 +69,21 @@ def _get_bge_model() -> object | None:
                 if prev_offline is not None:
                     os.environ["HF_HUB_OFFLINE"] = prev_offline
         except Exception as exc:
-            logger.warning("sentence-transformers unavailable (%s); falling back to lexical search.", exc)
+            logger.warning("fastembed unavailable (%s); falling back to lexical search.", exc)
             return None
         finally:
             _MODEL_LOAD_ATTEMPTED = True
+
+
+def _embed_texts(model: object, texts: list[str]) -> np.ndarray:
+    """Embed texts with fastembed and return L2-normalized float32 vectors."""
+    vectors = list(model.embed(texts, batch_size=64))  # type: ignore[attr-defined]
+    arr = np.asarray(vectors, dtype=np.float32)
+    if arr.ndim == 1:
+        arr = arr.reshape(1, -1)
+    norms = np.linalg.norm(arr, axis=1, keepdims=True)
+    norms[norms == 0] = 1.0
+    return arr / norms
 
 
 def warmup_embedding_model() -> None:
@@ -130,14 +137,7 @@ class SemanticIndex:
             try:
                 texts = [_node_search_text(n) for n in self.nodes[:_MAX_BGE_NODES]]
                 head_texts = texts[:_SYNC_BGE_CAP]
-                emb = self._model.encode(  # type: ignore[attr-defined]
-                    head_texts,
-                    batch_size=64,
-                    normalize_embeddings=True,
-                    convert_to_numpy=True,
-                    show_progress_bar=False,
-                )
-                self._matrix = np.asarray(emb, dtype=np.float32)
+                self._matrix = _embed_texts(self._model, head_texts)
                 self.embedding_mode = "bge"
                 if len(texts) > _SYNC_BGE_CAP and not self._cancel_event.is_set():
                     tail_texts = texts[_SYNC_BGE_CAP:]
@@ -158,14 +158,7 @@ class SemanticIndex:
                 if self._cancel_event.is_set():
                     return
                 chunk = tail_texts[start : start + 64]
-                chunk_emb = self._model.encode(  # type: ignore[attr-defined]
-                    chunk,
-                    batch_size=64,
-                    normalize_embeddings=True,
-                    convert_to_numpy=True,
-                    show_progress_bar=False,
-                )
-                chunk_arr = np.asarray(chunk_emb, dtype=np.float32)
+                chunk_arr = _embed_texts(self._model, chunk)
                 with self._matrix_lock:
                     if self._matrix is not None and not self._cancel_event.is_set():
                         self._matrix = np.vstack([self._matrix, chunk_arr])
@@ -185,13 +178,7 @@ class SemanticIndex:
             matrix = self._matrix
 
         if self.embedding_mode == "bge" and self._model is not None and matrix is not None:
-            q_emb = self._model.encode(  # type: ignore[attr-defined]
-                [query],
-                normalize_embeddings=True,
-                convert_to_numpy=True,
-                show_progress_bar=False,
-            )
-            q_vec = np.asarray(q_emb, dtype=np.float32)[0]
+            q_vec = _embed_texts(self._model, [query])[0]
             bge_scores = (matrix @ q_vec).astype(float).tolist()
             base_scores: list[float] = []
             for idx, n_toks in enumerate(self._node_tokens):

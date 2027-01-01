@@ -11,9 +11,14 @@ import type {
   OverviewResponse,
 } from "@/types/repomap";
 
-const API_BASE = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
-).replace(/\/+$/, "");
+function resolveApiBase(): string {
+  const raw = (process.env.NEXT_PUBLIC_API_URL ?? "").trim().replace(/\/+$/, "");
+  if (!raw) return "http://localhost:8000";
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return `https://${raw}`;
+}
+
+const API_BASE = resolveApiBase();
 
 const REQUEST_TIMEOUT_MS = 180_000;
 
