@@ -87,13 +87,20 @@ def compute_language_percentages(sources: list[SourceFile]) -> dict[str, float]:
     }
 
 
+def _is_symlink_or_junction(path: Path) -> bool:
+    """Return True if *path* is a symlink or (on Windows) an NTFS junction."""
+    if path.is_symlink():
+        return True
+    is_junction = getattr(path, "is_junction", None)
+    return bool(is_junction and is_junction())
+
+
 def scan(root: Path) -> list[SourceFile]:
     sources: list[SourceFile] = []
     for directory, dirs, files in os.walk(root, followlinks=False):
         base = Path(directory)
         dirs[:] = sorted(name for name in dirs if name not in IGNORED_DIRS
-                         and not (base / name).is_symlink()
-                         and not (base / name).is_junction())
+                         and not _is_symlink_or_junction(base / name))
         for name in sorted(files):
             path = base / name
             language = LANGUAGES.get(path.suffix.lower())
